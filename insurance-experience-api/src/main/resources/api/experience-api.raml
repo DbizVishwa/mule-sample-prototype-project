@@ -1,0 +1,29 @@
+#%RAML 1.0
+title: Insurance Claim Experience API
+version: v1
+baseUri: http://localhost:8084/experience
+ 
+/claims:
+  post:
+    body:
+      application/json:
+        example:
+          {
+            "claimId": "CLM1001",
+            "customerId": "CUST1001",
+            "policyId": "POL1001",
+            "claimType": "HEALTH",
+            "claimAmount": 25000,
+            "description": "Hospitalization claim"
+          }
+    responses:
+      200:
+        body:
+          application/json:
+ 
+  /{claimId}:
+    get:
+      responses:
+        200:
+          body:
+            application/json:

@@ -1,0 +1,20 @@
+#%RAML 1.0
+title: Insurance Claim Process API
+version: v1
+baseUri: http://localhost:8085/process
+ 
+/claims:
+  post:
+    body:
+      application/json:
+    responses:
+      200:
+        body:
+          application/json:
+ 
+  /{claimId}:
+    get:
+      responses:
+        200:
+          body:
+            application/json:

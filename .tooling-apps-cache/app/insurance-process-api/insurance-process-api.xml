@@ -1,0 +1,144 @@
+<mule xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+      xmlns:anypoint-mq="http://www.mulesoft.org/schema/mule/anypoint-mq"
+      xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="
+      http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+      http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+      http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+      http://www.mulesoft.org/schema/mule/anypoint-mq http://www.mulesoft.org/schema/mule/anypoint-mq/current/mule-anypoint-mq.xsd">
+ 
+    <configuration-properties file="config/dev.yaml"/>
+ 
+    <http:listener-config name="process-http-listener">
+        <http:listener-connection host="${http.host}" port="${http.port}"/>
+    </http:listener-config>
+ 
+    <http:request-config name="system-api-request">
+        <http:request-connection host="${systemApi.host}" port="${systemApi.port}"/>
+    </http:request-config>
+ 
+    <anypoint-mq:default-subscriber-config name="Anypoint_MQ_Config">
+        <anypoint-mq:connection url="https://mq-us-east-1.anypoint.mulesoft.com/api/v1"
+                                clientId="replace-client-id"
+                                clientSecret="replace-client-secret"/>
+    </anypoint-mq:default-subscriber-config>
+ 
+    <flow name="create-claim-process-flow">
+        <http:listener config-ref="process-http-listener"
+                       path="${api.basePath}/claims"
+                       allowedMethods="POST"/>
+ 
+        <logger level="INFO" message="Process API received claim #[payload]"/>
+ 
+        <choice>
+            <when expression="#[payload.claimType == 'HEALTH']">
+                <logger level="INFO" message="Processing HEALTH claim"/>
+            </when>
+            <when expression="#[payload.claimType == 'VEHICLE']">
+                <logger level="INFO" message="Processing VEHICLE claim"/>
+            </when>
+            <when expression="#[payload.claimType == 'PROPERTY']">
+                <logger level="INFO" message="Processing PROPERTY claim"/>
+            </when>
+            <otherwise>
+                <set-payload value='#[{"status": "FAILED", "message": "Invalid claim type"}]'/>
+                <raise-error type="VALIDATION:INVALID_CLAIM_TYPE"/>
+            </otherwise>
+        </choice>
+ 
+        <set-variable variableName="originalClaim" value="#[payload]"/>
+ 
+        <scatter-gather doc:name="Parallel Claim Validations">
+            <route>
+                <http:request config-ref="system-api-request"
+                              method="POST"
+                              path="${systemApi.basePath}/validate/policy">
+                    <http:body><![CDATA[#[vars.originalClaim]]]></http:body>
+                </http:request>
+            </route>
+ 
+            <route>
+                <http:request config-ref="system-api-request"
+                              method="POST"
+                              path="${systemApi.basePath}/verify/customer">
+                    <http:body><![CDATA[#[vars.originalClaim]]]></http:body>
+                </http:request>
+            </route>
+ 
+            <route>
+                <http:request config-ref="system-api-request"
+                              method="POST"
+                              path="${systemApi.basePath}/check/fraud">
+                    <http:body><![CDATA[#[vars.originalClaim]]]></http:body>
+                </http:request>
+            </route>
+        </scatter-gather>
+ 
+        <logger level="INFO" message="Validation response from scatter gather #[payload]"/>
+ 
+        <ee:transform doc:name="Prepare MQ Payload">
+            <ee:message>
+                <ee:set-payload><![CDATA[
+%dw 2.0
+output application/json
+---
+{
+    claimId: vars.originalClaim.claimId,
+    customerId: vars.originalClaim.customerId,
+    policyId: vars.originalClaim.policyId,
+    claimType: vars.originalClaim.claimType,
+    claimAmount: vars.originalClaim.claimAmount,
+    status: "VALIDATED",
+    message: "Claim validations completed"
+}
+                ]]></ee:set-payload>
+            </ee:message>
+        </ee:transform>
+ 
+        <anypoint-mq:publish config-ref="Anypoint_MQ_Config"
+                             destination="${mq.queueName}">
+            <anypoint-mq:body><![CDATA[#[payload]]]></anypoint-mq:body>
+        </anypoint-mq:publish>
+ 
+        <logger level="INFO" message="Claim published to Anypoint MQ"/>
+ 
+        <http:request config-ref="system-api-request"
+                      method="POST"
+                      path="${systemApi.basePath}/claims">
+            <http:body><![CDATA[#[vars.originalClaim]]]></http:body>
+        </http:request>
+ 
+        <ee:transform doc:name="Final Process Response">
+            <ee:message>
+                <ee:set-payload><![CDATA[
+%dw 2.0
+output application/json
+---
+{
+    claimId: vars.originalClaim.claimId,
+    status: "SUCCESS",
+    message: "Claim processed successfully",
+    systemResponse: payload
+}
+                ]]></ee:set-payload>
+            </ee:message>
+        </ee:transform>
+    </flow>
+ 
+    <flow name="get-claim-process-flow">
+        <http:listener config-ref="process-http-listener"
+                       path="${api.basePath}/claims/{claimId}"
+                       allowedMethods="GET"/>
+ 
+        <http:request config-ref="system-api-request"
+                      method="GET"
+                      path="${systemApi.basePath}/claims/{claimId}">
+            <http:uri-params><![CDATA[#[{
+                claimId: attributes.uriParams.claimId
+            }]]]></http:uri-params>
+        </http:request>
+    </flow>
+ 
+</mule>

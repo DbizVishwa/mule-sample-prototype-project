@@ -1,0 +1,42 @@
+#%RAML 1.0
+title: Insurance Claim System API
+version: v1
+baseUri: http://localhost:8083/system
+ 
+/validate:
+  /policy:
+    post:
+      responses:
+        200:
+          body:
+            application/json:
+ 
+/verify:
+  /customer:
+    post:
+      responses:
+        200:
+          body:
+            application/json:
+ 
+/check:
+  /fraud:
+    post:
+      responses:
+        200:
+          body:
+            application/json:
+ 
+/claims:
+  post:
+    responses:
+      200:
+        body:
+          application/json:
+ 
+  /{claimId}:
+    get:
+      responses:
+        200:
+          body:
+            application/json:

@@ -1,0 +1,11 @@
+http:
+  host: "localhost"
+  port: "8084"
+  
+api:
+  basePath: "/experience"
+  
+processApi: 
+  host: "localhost"
+  port: "8085"
+  basePath: "/process"      

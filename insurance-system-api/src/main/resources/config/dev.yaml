@@ -1,0 +1,6 @@
+http:
+  host: "localhost"
+  port: "8087"
+  
+api:
+  basePath: "/system"    

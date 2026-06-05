@@ -1,0 +1,14 @@
+http:
+  host: "localhost"
+  port: "8085"
+  
+api:
+  basePath: "/process"
+  
+systemApi: 
+  host: "localhost"
+  port: "8086"
+  basePath: "/system"
+  
+mq:
+  queueName: "claim.processing.queue"  

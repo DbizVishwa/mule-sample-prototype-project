@@ -1,0 +1,130 @@
+<mule xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+      xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="
+      http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+      http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+      http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+ 
+    <configuration-properties file="config/dev.yaml"/>
+ 
+    <http:listener-config name="system-http-listener">
+        <http:listener-connection host="${http.host}" port="${http.port}"/>
+    </http:listener-config>
+ 
+    <flow name="validate-policy-flow">
+        <http:listener config-ref="system-http-listener"
+                       path="${api.basePath}/validate/policy"
+                       allowedMethods="POST"/>
+ 
+        <logger level="INFO" message="Validating policy #[payload.policyId]"/>
+ 
+        <ee:transform>
+            <ee:message>
+                <ee:set-payload><![CDATA[
+%dw 2.0
+output application/json
+---
+{
+    policyId: payload.policyId,
+    policyValid: true,
+    status: "VALID"
+}
+                ]]></ee:set-payload>
+            </ee:message>
+        </ee:transform>
+    </flow>
+ 
+    <flow name="verify-customer-flow">
+        <http:listener config-ref="system-http-listener"
+                       path="${api.basePath}/verify/customer"
+                       allowedMethods="POST"/>
+ 
+        <logger level="INFO" message="Verifying customer #[payload.customerId]"/>
+ 
+        <ee:transform>
+            <ee:message>
+                <ee:set-payload><![CDATA[
+%dw 2.0
+output application/json
+---
+{
+    customerId: payload.customerId,
+    customerVerified: true,
+    status: "VERIFIED"
+}
+                ]]></ee:set-payload>
+            </ee:message>
+        </ee:transform>
+    </flow>
+ 
+    <flow name="check-fraud-flow">
+        <http:listener config-ref="system-http-listener"
+                       path="${api.basePath}/check/fraud"
+                       allowedMethods="POST"/>
+ 
+        <logger level="INFO" message="Checking fraud risk for claim #[payload.claimId]"/>
+ 
+        <choice>
+            <when expression="#[payload.claimAmount > 100000]">
+                <set-payload value='#[{"fraudRisk": "HIGH", "status": "REVIEW_REQUIRED"}]'/>
+            </when>
+            <otherwise>
+                <set-payload value='#[{"fraudRisk": "LOW", "status": "APPROVED"}]'/>
+            </otherwise>
+        </choice>
+    </flow>
+ 
+    <flow name="create-claim-system-flow">
+        <http:listener config-ref="system-http-listener"
+                       path="${api.basePath}/claims"
+                       allowedMethods="POST"/>
+ 
+        <logger level="INFO" message="Creating claim #[payload.claimId]"/>
+ 
+        <ee:transform>
+            <ee:message>
+                <ee:set-payload><![CDATA[
+%dw 2.0
+output application/json
+---
+{
+    claimId: payload.claimId,
+    customerId: payload.customerId,
+    policyId: payload.policyId,
+    claimType: payload.claimType,
+    claimAmount: payload.claimAmount,
+    claimStatus: "CREATED",
+    createdDate: now()
+}
+                ]]></ee:set-payload>
+            </ee:message>
+        </ee:transform>
+    </flow>
+ 
+    <flow name="get-claim-system-flow">
+        <http:listener config-ref="system-http-listener"
+                       path="${api.basePath}/claims/{claimId}"
+                       allowedMethods="GET"/>
+ 
+        <logger level="INFO" message="Fetching claim #[attributes.uriParams.claimId]"/>
+ 
+        <ee:transform>
+            <ee:message>
+                <ee:set-payload><![CDATA[
+%dw 2.0
+output application/json
+---
+{
+    claimId: attributes.uriParams.claimId,
+    claimStatus: "CREATED",
+    claimType: "HEALTH",
+    claimAmount: 25000
+}
+                ]]></ee:set-payload>
+            </ee:message>
+        </ee:transform>
+    </flow>
+ 
+</mule>
